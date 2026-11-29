@@ -413,14 +413,25 @@
       cursor: pointer;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 14px;
       transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .opt-card:hover {
+    .opt-card-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .opt-card:hover:not(:disabled) {
       background: rgba(99, 102, 241, 0.1);
       border-color: rgba(129, 140, 248, 0.5);
       transform: translateX(5px);
+    }
+
+    .opt-card:disabled {
+      cursor: not-allowed;
     }
 
     .opt-letter {
@@ -438,16 +449,35 @@
       transition: all 0.2s;
     }
 
-    .opt-card.selected {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(6, 182, 212, 0.18));
-      border-color: var(--cyan);
-      box-shadow: 0 0 20px rgba(6, 182, 212, 0.18);
-      font-weight: 600;
+    /* Instant Right / Wrong Highlight Styles */
+    .opt-card.correct-ans {
+      background: var(--success-bg) !important;
+      border-color: var(--success) !important;
+      color: #6ee7b7 !important;
+      font-weight: 700;
+      box-shadow: 0 0 22px rgba(16, 185, 129, 0.22);
     }
 
-    .opt-card.selected .opt-letter {
-      background: var(--cyan);
-      color: #040611;
+    .opt-card.correct-ans .opt-letter {
+      background: var(--success) !important;
+      color: #040611 !important;
+    }
+
+    .opt-card.wrong-ans {
+      background: var(--danger-bg) !important;
+      border-color: var(--danger) !important;
+      color: #fda4af !important;
+      font-weight: 700;
+      box-shadow: 0 0 22px rgba(244, 63, 94, 0.22);
+    }
+
+    .opt-card.wrong-ans .opt-letter {
+      background: var(--danger) !important;
+      color: #ffffff !important;
+    }
+
+    .opt-card.dimmed-opt {
+      opacity: 0.55;
     }
 
     .exam-footer {
@@ -484,12 +514,6 @@
     .ctrl-btn:disabled {
       opacity: 0.35;
       cursor: not-allowed;
-    }
-
-    .btn-clear {
-      color: #fda4af;
-      border-color: rgba(244, 63, 94, 0.3);
-      background: rgba(244, 63, 94, 0.08);
     }
 
     .btn-finish {
@@ -578,10 +602,16 @@
       color: #fff;
     }
 
-    .omr-node.answered {
-      background: rgba(6, 182, 212, 0.22);
-      border-color: var(--cyan);
-      color: #67e8f9;
+    .omr-node.omr-correct {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: var(--success);
+      color: #6ee7b7;
+    }
+
+    .omr-node.omr-wrong {
+      background: rgba(244, 63, 94, 0.22);
+      border-color: var(--danger);
+      color: #fda4af;
     }
 
     .omr-node.flagged::after {
@@ -881,7 +911,7 @@
           </div>
 
           <div class="q-meta-row">
-            <span class="q-number-tag" id="progress-text">পQuestion 1/100 </span>
+            <span class="q-number-tag" id="progress-text">Question 1 / 100</span>
             <button class="flag-btn" id="flag-btn" onclick="toggleFlag()">
               <i class="fa-solid fa-bookmark"></i> Mark it
             </button>
@@ -895,9 +925,6 @@
           <div style="display: flex; gap: 8px;">
             <button class="ctrl-btn" id="prev-btn" onclick="navigateQuestion(-1)">
               <i class="fa-solid fa-chevron-left"></i> Previous
-            </button>
-            <button class="ctrl-btn btn-clear" onclick="clearCurrentAnswer()">
-              <i class="fa-solid fa-eraser"></i> Remove the ans
             </button>
           </div>
 
@@ -920,7 +947,8 @@
         </div>
 
         <div class="omr-legend">
-          <span><i class="legend-dot" style="background: var(--cyan);"></i>answered</span>
+          <span><i class="legend-dot" style="background: var(--success);"></i>Right</span>
+          <span><i class="legend-dot" style="background: var(--danger);"></i>Wrong</span>
           <span><i class="legend-dot" style="background: var(--warning);"></i>Marked</span>
           <span><i class="legend-dot" style="background: rgba(255,255,255,0.2);"></i>Left</span>
         </div>
@@ -1256,14 +1284,18 @@
 
     function updateOMRState() {
       let answeredCount = 0;
-      questionsDatabase.forEach((_, idx) => {
+      questionsDatabase.forEach((q, idx) => {
         const node = document.getElementById(`omr-${idx}`);
         if (!node) return;
         node.className = 'omr-node';
         if (idx === currentIndex) node.classList.add('current');
         if (userSelections[idx] !== null) {
-          node.classList.add('answered');
           answeredCount++;
+          if (userSelections[idx] === q.correct) {
+            node.classList.add('omr-correct');
+          } else {
+            node.classList.add('omr-wrong');
+          }
         }
         if (flaggedQuestions[idx]) node.classList.add('flagged');
       });
@@ -1302,15 +1334,33 @@
       const optionsGrid = document.getElementById('options-grid');
       optionsGrid.innerHTML = '';
 
+      const selectedOpt = userSelections[currentIndex];
+      const isAnswered = selectedOpt !== null;
+
       qData.options.forEach((opt, optIdx) => {
         const btn = document.createElement('button');
         btn.className = 'opt-card';
-        if (userSelections[currentIndex] === optIdx) {
-          btn.classList.add('selected');
+        let statusIcon = '';
+
+        if (isAnswered) {
+          btn.disabled = true;
+          if (optIdx === qData.correct) {
+            btn.classList.add('correct-ans');
+            statusIcon = '<i class="fa-solid fa-circle-check" style="font-size: 18px; color: var(--success);"></i>';
+          } else if (optIdx === selectedOpt) {
+            btn.classList.add('wrong-ans');
+            statusIcon = '<i class="fa-solid fa-circle-xmark" style="font-size: 18px; color: var(--danger);"></i>';
+          } else {
+            btn.classList.add('dimmed-opt');
+          }
         }
+
         btn.innerHTML = `
-          <span class="opt-letter">${optionLetters[optIdx]}</span>
-          <span>${opt}</span>
+          <div class="opt-card-left">
+            <span class="opt-letter">${optionLetters[optIdx]}</span>
+            <span>${opt}</span>
+          </div>
+          ${statusIcon}
         `;
         btn.onclick = () => selectOption(optIdx);
         optionsGrid.appendChild(btn);
@@ -1321,12 +1371,8 @@
     }
 
     function selectOption(optIdx) {
+      if (userSelections[currentIndex] !== null) return;
       userSelections[currentIndex] = optIdx;
-      loadQuestion(currentIndex);
-    }
-
-    function clearCurrentAnswer() {
-      userSelections[currentIndex] = null;
       loadQuestion(currentIndex);
     }
 
